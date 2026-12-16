@@ -2,7 +2,7 @@
 .NOTES
 	Created by:		Russell Hamker
 	Date:			December 16, 2026
-	Version:		4.1
+	Version:		4.2
 	Twitter:		@butch7903
 	GitHub:			https://github.com/butch7903
 
@@ -15,7 +15,7 @@
 	When iterating through clusters (-Cluster or -AllVCSAHosts), processes clusters in alphanumeric naming order, prints the cluster header first,
 	and processes each VMHost in alphanumeric naming order with concise start/complete console messages per host.
 	Processes both ESXi 8.x hosts (evaluating upgrade readiness to ESX 9.1.1) and ESX 9.x hosts (documenting v9.x and the exact version number
-	while still capturing full hardware, CPU, SMART drive health (`healthy` / `nothealthy`), boot media device/transport type/capacity/OSDATA persistence,
+	while still capturing full hardware, CPU, SMART drive health (`healthy` / `nothealthy` based strictly on SMART `Health Status` == `OK`), boot media device/transport type/capacity/OSDATA persistence,
 	BIOS/BMC firmware, BMC IP/FQDN reverse DNS lookup, TPMModuleInstalled ($true/$false), VMNIC, Storage Adapter, OtherPCI device count,
 	local drive, rounded-down RAM (GB), datastore counts (FiberChannelVMFSCount, iSCSIVMFSCount, NFSVMFSCount, vSANDatastoreCount, vVOLDatastoreCount),
 	and VIB audit data).
@@ -530,7 +530,9 @@ Function Get-HostHardwareCounts {
 }
 
 # Helper Function to Evaluate SMART Health Across All Local Drives
-# Outputs "nothealthy" if 1 or more drives report a failing/degraded SMART state or wearout exhaustion; otherwise outputs "healthy".
+# Checks ONLY the "Health Status" parameter from esxcli storage core device smart get:
+# - If Health Status is present and equals "OK" (or N/A when SMART is not exposed by controller), the drive is healthy.
+# - If Health Status is present and is NOT "OK" (and not N/A), returns "nothealthy".
 Function Get-HostSmartWearStatus {
 	param(
 		[Parameter(Mandatory = $true)]
@@ -543,62 +545,20 @@ Function Get-HostSmartWearStatus {
 		return "healthy"
 	}
 
-	$NvmeHbaList = @()
-	Try {
-		$NvmeHbaList = @($EsxCliObj.nvme.device.list.Invoke())
-	} Catch {}
-
 	ForEach ($Dev in $LocalDevices) {
-		$DevId = $Dev.Device
-
-		# 1. Check standard ESXCLI SMART parameters
 		Try {
 			$SmartArgs = $EsxCliObj.storage.core.device.smart.get.CreateArgs()
-			$SmartArgs.devicename = $DevId
+			$SmartArgs.devicename = $Dev.Device
 			$SmartRows = @($EsxCliObj.storage.core.device.smart.get.Invoke($SmartArgs))
 
-			ForEach ($SRow in $SmartRows) {
-				$ParamName = [string]$SRow.Parameter
-				$ParamVal  = [string]$SRow.Value
-
-				If ($ParamName -match "Health Status") {
-					If ($ParamVal -notmatch "^(OK|Healthy|Good|Passed|N/A)$" -and -not [string]::IsNullOrWhiteSpace($ParamVal)) {
-						return "nothealthy"
-					}
-				}
-				If ($ParamName -match "Media Wearout Indicator|Wear Leveling") {
-					If ($ParamVal -match '(\d+)' -and [int]$Matches[1] -le 10) {
-						return "nothealthy"
-					}
-				}
-				If ($ParamName -match "Available Reserved Space|Spare") {
-					If ($ParamVal -match '(\d+)' -and [int]$Matches[1] -le 10) {
-						return "nothealthy"
-					}
+			$HealthRow = $SmartRows | Where-Object { ([string]$_.Parameter).Trim() -eq "Health Status" } | Select-Object -First 1
+			If ($null -ne $HealthRow) {
+				$StatusVal = ([string]$HealthRow.Value).Trim()
+				If (-not [string]::IsNullOrWhiteSpace($StatusVal) -and $StatusVal -ne "N/A" -and $StatusVal -ne "OK") {
+					return "nothealthy"
 				}
 			}
 		} Catch {}
-
-		# 2. Check NVMe SMART log critical warning & endurance thresholds
-		$MatchedNvme = $NvmeHbaList | Where-Object { $DevId -match [regex]::Escape($_.HbaName) -or $Dev.DisplayName -match [regex]::Escape($_.HbaName) } | Select-Object -First 1
-		If ($MatchedNvme) {
-			Try {
-				$NvmeSmartArgs = $EsxCliObj.nvme.device.smart.get.CreateArgs()
-				$NvmeSmartArgs.adapter = $MatchedNvme.HbaName
-				$NvmeSmart = $EsxCliObj.nvme.device.smart.get.Invoke($NvmeSmartArgs)
-				If ($null -ne $NvmeSmart) {
-					If ($null -ne $NvmeSmart.CriticalWarning -and [string]$NvmeSmart.CriticalWarning -match '(\d+)' -and [int]$Matches[1] -gt 0) {
-						return "nothealthy"
-					}
-					If ($null -ne $NvmeSmart.PercentageUsed -and [string]$NvmeSmart.PercentageUsed -match '(\d+)' -and [int]$Matches[1] -ge 90) {
-						return "nothealthy"
-					}
-					If ($null -ne $NvmeSmart.AvailableSpare -and [string]$NvmeSmart.AvailableSpare -match '(\d+)' -and [int]$Matches[1] -le 10) {
-						return "nothealthy"
-					}
-				}
-			} Catch {}
-		}
 	}
 
 	return "healthy"
@@ -1088,7 +1048,7 @@ ForEach ($Item in $AuditWorkItems) {
 	$vVOLDatastoreCount    = $HostDsCounts.vVOLDatastoreCount
 	$vVOLDeprecationKB     = if ($vVOLDatastoreCount -ge 1) { $KB_VVOL_DEPRECATION } Else { "" }
 
-	# Evaluate SMART Wear Health ("healthy" or "nothealthy") and Correlate Boot Media via ($CoreDevices | Where-Object {$_.IsBootDevice -eq $true})
+	# Evaluate SMART Wear Health ("healthy" or "nothealthy" based on Health Status == OK) and Correlate Boot Media via ($CoreDevices | Where-Object {$_.IsBootDevice -eq $true})
 	$SmartWearMetrics     = Get-HostSmartWearStatus -EsxCliObj $esxcli -LocalDevices $LocalDriveDevices
 	$BootDetails          = Get-HostBootMediaDetails -EsxCliObj $esxcli -HostViewObj $HostView -CoreDevices $CoreDevices -StorageAdapters $StorageAdapters
 	$BootMediaDevice      = $BootDetails.BootMediaDevice

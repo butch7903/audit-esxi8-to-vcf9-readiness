@@ -1,9 +1,7 @@
 # ESXi 8.x / ESX 9.x to VCF 9.1.1 Readiness Audit (`audit-esxi8-to-vcf9-readiness.ps1`)
 
 **Author:** Russell Hamker ([@butch7903](https://github.com/butch7903))  
-**Links:** [https://linktr.ee/russellhamker](https://linktr.ee/russellhamker)  
-**Date:** December 16, 2026  
-**Version:** 4.1  
+**Links:** [https://linktr.ee/russellhamker](https://linktr.ee/russellhamker)   
 
 ---
 

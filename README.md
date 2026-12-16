@@ -104,7 +104,9 @@ Connect to your VCSA as an administrator (`administrator@vsphere.local`) and run
 
 ```powershell
 # 1. Connect to VCSA with an SSO Administrator account
-Connect-VIServer -Server "vcenter01.domain.local"
+$Cred = Get-Credential -Username "administrator@vsphere.local" -Message "Enter vCenter credentials:"
+$VCSA = "vcenter01.domain.local"
+Connect-VIServer -Server $VCSA -Credential $Cred -ErrorAction Stop
 
 # 2. Define the minimum required read/ESXCLI query privileges
 # Base Read-Only system privileges + Host Configuration query privileges required for Get-EsxCli -V2

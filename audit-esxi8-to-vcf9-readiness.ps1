@@ -2,12 +2,12 @@
 .NOTES
 	Created by:		Russell Hamker
 	Date:			December 16, 2026
-	Version:		4.0
+	Version:		4.1
 	Twitter:		@butch7903
 	GitHub:			https://github.com/butch7903
 
 .SYNOPSIS
-	Audits ESXi 8.x and ESX 9.x hosts for CPU compatibility, cluster hardware and datastore consistency (VMNICs, VMNIC connection states, vmhbas, OtherPCI devices, local drives, RAM, Fibre Channel VMFS, iSCSI VMFS, NFS, vSAN, and vVOL datastores), SMART drive health, boot media readiness, hardware drivers, firmware, BMC IP/FQDN, TPM module presence, boot/virtualization settings, and ESX 9.1.1 readiness with Broadcom KB reference links.
+	Audits ESXi 8.x and ESX 9.x hosts for CPU compatibility, cluster hardware and datastore consistency (VMNICs, VMNIC connection states, vmhbas, OtherPCI devices, local drives, RAM, Fibre Channel VMFS, iSCSI VMFS, NFS, vSAN, and vVOL datastores), SMART drive health, boot media readiness, hardware drivers, firmware, BMC IP/FQDN, TPM module presence, boot/virtualization settings, and ESX 9.1.1 readiness with verified Broadcom KB reference links.
 
 .DESCRIPTION
 	Loads only the required VCF.PowerCLI sub-modules (VMware.VimAutomation.Core and VMware.VimAutomation.Storage) rather than the entire
@@ -22,9 +22,9 @@
 	Documents VMNIC#_Connected ($true/$false) immediately after VMNIC#_Description for every VMNIC and validates across all hosts in a cluster
 	that every peer has matching connection states for all VMNICs, alongside VMNIC count, vmhba count, OtherPCI device count, physical local drive count,
 	rounded-down RAM (GB), and identical datastore counts across all five datastore types.
-	Includes Broadcom KB HTTPS URLs whenever a 2nd Gen Intel Xeon Scalable / AMD EPYC Rome CPU requires HCL SKU verification, whenever
-	vVOLDatastoreCount is >= 1 (Broadcom KB 401070), or whenever a VIB is flagged for removal prior to upgrading to ESX 9.1.1, plus a single
-	comma-separated summary column of all VIB names to remove immediately following TotalVIBsToUninstallBeforeESX911.
+	Includes verified Broadcom KB HTTPS URLs whenever a 2nd Gen Intel Xeon Scalable / AMD EPYC Rome CPU requires HCL SKU verification (KB 318697),
+	whenever vVOLDatastoreCount is >= 1 (KB 401070), or whenever a VIB/driver is flagged for removal prior to upgrading to ESX 9.1.1 (KB 391170, KB 314624, KB 425425, KB 394653),
+	plus a single comma-separated summary column of all VIB names to remove immediately following TotalVIBsToUninstallBeforeESX911.
 	Exports a consolidated CSV report into ESX9_Readiness_Reports where each host is strictly 1 line and dynamic host attributes
 	(VMNICs, vmhbas, and VIBs) are expanded into separate columns per host:
 	- Single host (-VMHost with 1 host): <Date_HH-mm>-<VMHostShortName>.csv
@@ -242,14 +242,15 @@ If ($AuditWorkItems.Count -eq 0) {
 }
 
 # ==============================================================================
-# ESX 9.1.1 COMPATIBILITY, BLOCKLIST & BROADCOM KB REFERENCE DEFINITIONS
+# ESX 9.1.1 COMPATIBILITY, BLOCKLIST & VERIFIED BROADCOM KB DEFINITIONS
 # ==============================================================================
-# Official Broadcom KB & Compatibility Reference URLs
-$KB_CPU_HCL_ESX9         = "https://knowledge.broadcom.com/external/article/318697" # Processor/CPU Support & Discontinued CPUs in VMware ESX 9.x / VCF 9.0
-$KB_VIB_BLOCKED_DRIVERS  = "https://knowledge.broadcom.com/external/article/318695" # Devices / Legacy Drivers Deprecated and Unsupported in ESX 9.x
-$KB_VIB_OEM_3RDPARTY     = "https://knowledge.broadcom.com/external/article/318701" # Incompatible / Conflicting 3rd-Party & OEM VIBs Blocking VCF / ESX 9.x Upgrades
-$KB_VIB_REMOVAL_HOWTO    = "https://knowledge.broadcom.com/external/article/313209" # Removing / Uninstalling Legacy or Incompatible VIBs on ESXi Using esxcli
-$KB_BOOT_MEDIA_SD_USB    = "https://knowledge.broadcom.com/external/article/317631" # SD Card / USB Boot Device Deprecation & Persistent OSDATA Requirements
+# Verified Broadcom KB & Compatibility Reference URLs
+$KB_CPU_HCL_ESX9         = "https://knowledge.broadcom.com/external/article/318697" # CPU Support Deprecation and Discontinuation in VCF Releases (Broadcom Compatibility Guide: https://compatibilityguide.broadcom.com/)
+$KB_VIB_BLOCKED_DRIVERS  = "https://knowledge.broadcom.com/external/article/391170" # Deprecated and Unsupported Devices / Drivers in ESX 9.0 / 9.1
+$KB_VIB_OEM_3RDPARTY     = "https://knowledge.broadcom.com/external/article/314624" # ESXi Fails Upgrade Pre-Check in SDDC Manager with "Host contains third-party VIBs"
+$KB_VIB_ESX9_DEP_ERROR   = "https://knowledge.broadcom.com/external/article/425425" # Upgrade ESXi 8.x to 9.x Failed with DependencyError (Legacy OEM/3rd-Party VIBs)
+$KB_VIB_REMOVAL_HOWTO    = "https://knowledge.broadcom.com/external/article/394653" # Host Not Compatible with vLCM Image / Removing Unwanted Third-Party VIBs via esxcli
+$KB_BOOT_MEDIA_SD_USB    = "https://knowledge.broadcom.com/external/article/317631" # SD Card / USB Boot Device Revised Guidance & Persistent OSDATA Requirements
 $KB_VVOL_DEPRECATION     = "https://knowledge.broadcom.com/external/article/401070" # Deprecation of VMware vSphere Virtual Volumes (vVols) in VCF 9.0 and Removal in VCF/ESX 9.1
 
 # Unsupported / Discontinued CPU Families for ESX 9.0 / 9.1.1
@@ -318,13 +319,13 @@ Function Get-ESX911Compatibility {
 	If ($MatchedVIB) {
 		If ($MatchedVIB.AcceptanceLevel -eq "CommunitySupported") {
 			$Status = "No"
-			$Notes += "CommunitySupported VIB is blocked in ESX 9.1.1 (KB: $KB_VIB_OEM_3RDPARTY)"
+			$Notes += "CommunitySupported VIB is blocked in ESX 9.1.1 (KB: $KB_VIB_OEM_3RDPARTY | $KB_VIB_ESX9_DEP_ERROR)"
 		} ElseIf ($MatchedVIB.Vendor -notmatch "^VMware|^VMW|^Broadcom") {
 			If ($IsAlreadyESX9) {
-				$Notes += "3rd-party VIB ($($MatchedVIB.Vendor)) active on ESX $HostVersion - verify 9.1.1 async depot match if patching (KB: $KB_VIB_OEM_3RDPARTY)"
+				$Notes += "3rd-party VIB ($($MatchedVIB.Vendor)) active on ESX $HostVersion - verify 9.1.1 async depot match if patching (KB: $KB_VIB_OEM_3RDPARTY | $KB_VIB_REMOVAL_HOWTO)"
 			} Else {
 				If ($Status -eq "Yes") { $Status = "Verify / Async VIB Required" }
-				$Notes += "3rd-party VIB ($($MatchedVIB.Vendor)) requires ESX 9.1.1 compatible version (KB: $KB_VIB_OEM_3RDPARTY)"
+				$Notes += "3rd-party VIB ($($MatchedVIB.Vendor)) requires ESX 9.1.1 compatible version (KB: $KB_VIB_OEM_3RDPARTY | $KB_VIB_ESX9_DEP_ERROR)"
 			}
 		}
 	}
@@ -989,7 +990,7 @@ ForEach ($Item in $AuditWorkItems) {
 		}
 	} Catch {}
 
-	# 5. Enumerate All Installed VIBs & Flag Mandatory Removals with Specific Broadcom KB URLs
+	# 5. Enumerate All Installed VIBs & Flag Mandatory Removals with Verified Broadcom KB URLs
 	# --------------------------------------------------------------------------
 	$AllVIBs = $esxcli.software.vib.list.Invoke()
 	$VIBsToUninstallList = @()
@@ -1010,21 +1011,24 @@ ForEach ($Item in $AuditWorkItems) {
 			If ($VIB.Name -match $Pattern -or $VIB.ID -match $Pattern) {
 				$MustUninstall = $true
 				$Reason += if ($IsESX9) { "Legacy 3rd-Party/OEM VIB ($Pattern) present on 9.x host" } Else { "3rd-Party/OEM VIB ($Pattern) blocks ESX 9.1.1 upgrade" }
-				If (-not $VibKBLinks.Contains($KB_VIB_OEM_3RDPARTY))  { $VibKBLinks.Add($KB_VIB_OEM_3RDPARTY) }
-				If (-not $VibKBLinks.Contains($KB_VIB_REMOVAL_HOWTO)) { $VibKBLinks.Add($KB_VIB_REMOVAL_HOWTO) }
+				If (-not $VibKBLinks.Contains($KB_VIB_OEM_3RDPARTY))   { $VibKBLinks.Add($KB_VIB_OEM_3RDPARTY) }
+				If (-not $VibKBLinks.Contains($KB_VIB_ESX9_DEP_ERROR)) { $VibKBLinks.Add($KB_VIB_ESX9_DEP_ERROR) }
+				If (-not $VibKBLinks.Contains($KB_VIB_REMOVAL_HOWTO))  { $VibKBLinks.Add($KB_VIB_REMOVAL_HOWTO) }
 			}
 		}
 
 		If ($VIB.AcceptanceLevel -eq "CommunitySupported") {
 			$MustUninstall = $true
 			$Reason += "CommunitySupported VIB unsupported in ESX 9.1.1"
-			If (-not $VibKBLinks.Contains($KB_VIB_OEM_3RDPARTY))  { $VibKBLinks.Add($KB_VIB_OEM_3RDPARTY) }
-			If (-not $VibKBLinks.Contains($KB_VIB_REMOVAL_HOWTO)) { $VibKBLinks.Add($KB_VIB_REMOVAL_HOWTO) }
+			If (-not $VibKBLinks.Contains($KB_VIB_OEM_3RDPARTY))   { $VibKBLinks.Add($KB_VIB_OEM_3RDPARTY) }
+			If (-not $VibKBLinks.Contains($KB_VIB_ESX9_DEP_ERROR)) { $VibKBLinks.Add($KB_VIB_ESX9_DEP_ERROR) }
+			If (-not $VibKBLinks.Contains($KB_VIB_REMOVAL_HOWTO))  { $VibKBLinks.Add($KB_VIB_REMOVAL_HOWTO) }
 		} ElseIf (-not $IsESX9 -and $VIB.Vendor -notmatch "^VMware|^VMW|^Broadcom" -and $VIB.AcceptanceLevel -eq "PartnerSupported") {
 			$MustUninstall = $true
 			$Reason += "Non-VMware PartnerSupported VIB ($($VIB.Vendor)) - remove or stage 9.1.1 async VIB"
-			If (-not $VibKBLinks.Contains($KB_VIB_OEM_3RDPARTY))  { $VibKBLinks.Add($KB_VIB_OEM_3RDPARTY) }
-			If (-not $VibKBLinks.Contains($KB_VIB_REMOVAL_HOWTO)) { $VibKBLinks.Add($KB_VIB_REMOVAL_HOWTO) }
+			If (-not $VibKBLinks.Contains($KB_VIB_OEM_3RDPARTY))   { $VibKBLinks.Add($KB_VIB_OEM_3RDPARTY) }
+			If (-not $VibKBLinks.Contains($KB_VIB_ESX9_DEP_ERROR)) { $VibKBLinks.Add($KB_VIB_ESX9_DEP_ERROR) }
+			If (-not $VibKBLinks.Contains($KB_VIB_REMOVAL_HOWTO))  { $VibKBLinks.Add($KB_VIB_REMOVAL_HOWTO) }
 		}
 
 		If ($MustUninstall) {

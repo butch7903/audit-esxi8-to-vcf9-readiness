@@ -3,7 +3,7 @@
 **Author:** Russell Hamker ([@butch7903](https://github.com/butch7903))  
 **Links:** [https://linktr.ee/russellhamker](https://linktr.ee/russellhamker)  
 **Date:** December 16, 2026  
-**Version:** 4.0  
+**Version:** 4.1  
 
 ---
 
@@ -33,7 +33,8 @@ Instead of importing the full [VCF.PowerCLI](https://www.powershellgallery.com/p
   * Evaluates local drive SMART and NVMe logs into a binary `SmartWearMetrics` status (`healthy` or `nothealthy`).
 * **CPU, VIB & vVol Deprecation Checks with Broadcom KB Links:**
   * Flags unsupported/discontinued CPUs and 2nd Gen Intel Xeon Scalable / AMD EPYC Rome CPUs requiring HCL SKU verification ([Broadcom KB 318697](https://knowledge.broadcom.com/external/article/318697)).
-  * Flags deprecated `vmklinux`/legacy drivers ([KB 318695](https://knowledge.broadcom.com/external/article/318695)) and conflicting 3rd-party/OEM/`CommunitySupported` VIBs ([KB 318701](https://knowledge.broadcom.com/external/article/318701)), providing removal guidance ([KB 313209](https://knowledge.broadcom.com/external/article/313209)) and a comma-separated `VIBsToRemove` summary column.
+  * Flags deprecated `vmklinux`/legacy drivers and unsupported devices ([Broadcom KB 391170](https://knowledge.broadcom.com/external/article/391170)).
+  * Flags conflicting 3rd-party/OEM/`CommunitySupported` VIBs blocking upgrades ([Broadcom KB 314624](https://knowledge.broadcom.com/external/article/314624) & [Broadcom KB 425425](https://knowledge.broadcom.com/external/article/425425)) and image remediation guidance ([Broadcom KB 394653](https://knowledge.broadcom.com/external/article/394653)), outputting a comma-separated `VIBsToRemove` summary column.
   * Flags mounted vVol datastores (`vVOLDatastoreCount >= 1`) with [Broadcom KB 401070](https://knowledge.broadcom.com/external/article/401070).
 * **Platform Security, BIOS & BMC Telemetry:** Captures BIOS version, BMC firmware version, BMC IPv4 address, reverse DNS `BMCFQDN`, `TPMModuleInstalled` (`True`/`False`), `SecureBootEnabled`, `QuickBootEnabled`, and `VirtualizationModeEnabled`.
 * **Normalized 1-Row-Per-Host CSV Export:** Expands dynamic per-host attributes (`VMNIC0..N`, `vmhbaX..Z`, `OtherNonVMwareVIB1..N`, `UninstallVIB1..N`) into aligned columns across every host in the report.

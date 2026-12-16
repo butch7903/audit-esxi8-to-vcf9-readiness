@@ -98,7 +98,7 @@ $VCSA = "vcenter01.domain.local"
 
 Because `Get-EsxCli -V2` executes read-only ESXCLI namespaces (`network`, `storage`, `hardware`, `software`, `system`) proxied through vCenter (`vpxd`), a standard vCenter **Read-Only** role alone is insufficient—vCenter requires **Host > Configuration** read/query privileges (`Host.Config.*`) to invoke `vim.EsxCliSystem` methods without granting host modification rights.
 
-### Option A — Create the Custom Role and Assign Permissions via PowerCLI
+### Create the Custom Role and Assign Permissions via PowerCLI
 
 Connect to your VCSA as an administrator (`administrator@vsphere.local`) and run the following commands to create a dedicated `VCF9-Readiness-Auditor` role, create a local SSO service account (`svc-vcf9-audit@vsphere.local`), and assign it at the root vCenter level with propagation enabled:
 

@@ -1,1 +1,94 @@
-# audit-esxi8-to-vcf9-readiness
+# ESXi 8.x / ESX 9.x to VCF 9.1.1 Readiness Audit (`audit-esxi8-to-vcf9-readiness.ps1`)
+
+**Author:** Russell Hamker ([@butch7903](https://github.com/butch7903))  
+**Links:** [https://linktr.ee/russellhamker](https://linktr.ee/russellhamker)  
+**Date:** December 16, 2026  
+**Version:** 4.0  
+
+---
+
+## Overview
+
+`audit-esxi8-to-vcf9-readiness.ps1` is a lightweight PowerCLI auditing script that evaluates **ESXi 8.x** hosts for upgrade readiness to **VMware Cloud Foundation (VCF) 9.1.1 / ESX 9.1.1** and documents full hardware, firmware, storage, networking, and VIB baselines for **ESX 9.x** hosts.
+
+Instead of importing the full [VCF.PowerCLI](https://www.powershellgallery.com/packages/VCF.PowerCLI) metapackage, the script loads only `VMware.VimAutomation.Core` and `VMware.VimAutomation.Storage`. It connects to a single ESXi/ESX host, a custom list of hosts, one or more vCenter Clusters, or all hosts managed by a VCSA, and exports a normalized **1-row-per-host CSV report** into `./ESX9_Readiness_Reports/`.
+
+---
+
+## Key Capabilities
+
+* **Deterministic Alphanumeric Ordering:** When running with `-Cluster` or `-AllVCSAHosts`, clusters are processed in alphanumeric naming order, printing the cluster header first, followed by each `VMHost` in alphanumeric naming order (and standalone hosts last when `-AllVCSAHosts` is used).
+* **Dual-Branch Support (ESXi 8.x & ESX 9.x):**
+  * **ESXi 8.x Hosts:** Evaluates upgrade readiness against ESX 9.1.1 CPU, driver, VIB, boot media, SMART health, and vVol deprecation rules.
+  * **ESX 9.x Hosts:** Documents `v9.x (<version>)` while capturing the complete hardware, firmware, and VIB inventory baseline.
+* **Cluster Peer Hardware & Datastore Consistency Validation:** Compares every connected host in a cluster against its cluster peers and flags mismatches across:
+  * Total `VMNIC` count and per-adapter `VMNIC#_Connected` (`True`/`False`) link states
+  * Total `vmhba` storage adapter count
+  * Total `OtherPCI` device count (non-NIC / non-HBA PCI devices)
+  * Local physical drive count (`HostLocalDriveCount`)
+  * Whole-number rounded-down RAM in GB (`HostRAMTotalGB`)
+  * Mounted datastore counts (`FiberChannelVMFSCount`, `iSCSIVMFSCount`, `NFSVMFSCount`, `vSANDatastoreCount`, `vVOLDatastoreCount`)
+* **Boot Media & SMART Health Inspection:**
+  * Correlates the boot drive via `IsBootDevice -eq $true` and resolves `BootMediaDevice`, `BootMediaType` (USB, SD/Flash, BOSS M.2, NVMe, SATA, SAS, Fibre Channel, FCoE, iSCSI, Local RAID), `BootMediaCapacity`, and `BootMediaPersistence` (`OSDATA` / scratch persistence).
+  * Evaluates local drive SMART and NVMe logs into a binary `SmartWearMetrics` status (`healthy` or `nothealthy`).
+* **CPU, VIB & vVol Deprecation Checks with Broadcom KB Links:**
+  * Flags unsupported/discontinued CPUs and 2nd Gen Intel Xeon Scalable / AMD EPYC Rome CPUs requiring HCL SKU verification ([Broadcom KB 318697](https://knowledge.broadcom.com/external/article/318697)).
+  * Flags deprecated `vmklinux`/legacy drivers ([KB 318695](https://knowledge.broadcom.com/external/article/318695)) and conflicting 3rd-party/OEM/`CommunitySupported` VIBs ([KB 318701](https://knowledge.broadcom.com/external/article/318701)), providing removal guidance ([KB 313209](https://knowledge.broadcom.com/external/article/313209)) and a comma-separated `VIBsToRemove` summary column.
+  * Flags mounted vVol datastores (`vVOLDatastoreCount >= 1`) with [Broadcom KB 401070](https://knowledge.broadcom.com/external/article/401070).
+* **Platform Security, BIOS & BMC Telemetry:** Captures BIOS version, BMC firmware version, BMC IPv4 address, reverse DNS `BMCFQDN`, `TPMModuleInstalled` (`True`/`False`), `SecureBootEnabled`, `QuickBootEnabled`, and `VirtualizationModeEnabled`.
+* **Normalized 1-Row-Per-Host CSV Export:** Expands dynamic per-host attributes (`VMNIC0..N`, `vmhbaX..Z`, `OtherNonVMwareVIB1..N`, `UninstallVIB1..N`) into aligned columns across every host in the report.
+
+---
+
+## Prerequisites
+
+* PowerShell 5.1 or PowerShell 7+
+* `VMware.VimAutomation.Core` and `VMware.VimAutomation.Storage` (included in [VCF.PowerCLI](https://www.powershellgallery.com/packages/VCF.PowerCLI) / `VMware.PowerCLI`: `Install-Module -Name VCF.PowerCLI -Scope CurrentUser`)
+* Network connectivity and read/ESXCLI query permissions to target vCenter Server (`VCSA`) or standalone ESXi/ESX hosts
+
+---
+
+## Parameters
+
+| Parameter | Required | Parameter Set | Default | Description |
+| :--- | :---: | :--- | :--- | :--- |
+| `-Server` | Yes | All | — | FQDN or IP address of the vCenter Server (`VCSA`) or standalone ESXi/ESX host. |
+| `-VMHost` | Yes | `ByHost` | — | One or more ESXi/ESX host FQDNs/IPs to audit. |
+| `-Cluster` | Yes | `ByCluster` | — | One or more vCenter cluster names (supports wildcards) to audit in alphanumeric order. |
+| `-AllVCSAHosts` | No | `AllHosts` | Default Set | Audits all clusters and hosts connected to `-Server` in alphanumeric order (default behavior when `-VMHost` and `-Cluster` are omitted). |
+| `-Credential` | Yes | All | — | `PSCredential` object for vCenter or ESXi/ESX authentication. |
+| `-OutputFolderName` | No | All | `ESX9_Readiness_Reports` | Subdirectory created in the script's directory to store exported CSV reports. |
+| `-ValidationTimeout` | No | All | `30` | Maximum connection retry attempts (60-second interval between retries; stops immediately on invalid credentials). |
+
+---
+
+## Output File Naming
+
+Reports are saved automatically to `./ESX9_Readiness_Reports/` using a timestamped filename (`yyyy-MM-dd_HH-mm`) so multiple runs on the same day do not overwrite previous exports:
+
+* **Single Host (`-VMHost` with 1 host):**  
+  `./ESX9_Readiness_Reports/<yyyy-MM-dd_HH-mm>-<VMHostShortName>.csv`
+* **Multiple Hosts, Cluster(s), or All VCSA Hosts:**  
+  `./ESX9_Readiness_Reports/<yyyy-MM-dd_HH-mm>-<VCSAFQDN>.csv`
+
+---
+
+## Usage Examples
+
+### Example 1 — Entire VCSA Inventory (All Clusters & Hosts in Alphanumeric Order)
+Outputs: `.\ESX9_Readiness_Reports\yyyy-MM-dd_HH-mm-vcenter01.domain.local.csv`
+
+```powershell
+$Cred = Get-Credential -Username "administrator@vsphere.local" -Message "Enter vCenter credentials:"
+$VCSA = "vcenter01.domain.local"
+
+# Explicit switch for all hosts across every cluster + standalone hosts in VCSA
+./audit-esxi8-to-vcf9-readiness.ps1 `
+    -Server $VCSA `
+    -AllVCSAHosts `
+    -Credential $Cred
+
+# Or omit -AllVCSAHosts since AllHosts is the default parameter set
+./audit-esxi8-to-vcf9-readiness.ps1 `
+    -Server $VCSA `
+    -Credential $Cred

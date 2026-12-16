@@ -91,3 +91,45 @@ $VCSA = "vcenter01.domain.local"
 ./audit-esxi8-to-vcf9-readiness.ps1 `
     -Server $VCSA `
     -Credential $Cred
+
+
+
+## Setting Up a Least-Privilege Read-Only Service Account on VCSA
+
+Because `Get-EsxCli -V2` executes read-only ESXCLI namespaces (`network`, `storage`, `hardware`, `software`, `system`) proxied through vCenter (`vpxd`), a standard vCenter **Read-Only** role alone is insufficient—vCenter requires **Host > Configuration** read/query privileges (`Host.Config.*`) to invoke `vim.EsxCliSystem` methods without granting host modification rights.
+
+### Option A — Create the Custom Role and Assign Permissions via PowerCLI
+
+Connect to your VCSA as an administrator (`administrator@vsphere.local`) and run the following commands to create a dedicated `VCF9-Readiness-Auditor` role, create a local SSO service account (`svc-vcf9-audit@vsphere.local`), and assign it at the root vCenter level with propagation enabled:
+
+```powershell
+# 1. Connect to VCSA with an SSO Administrator account
+Connect-VIServer -Server "vcenter01.domain.local"
+
+# 2. Define the minimum required read/ESXCLI query privileges
+# Base Read-Only system privileges + Host Configuration query privileges required for Get-EsxCli -V2
+$ValidPrivileges = Get-VIPrivilege \vert{} Where-Object {$_.Id -in @(
+        "System.Anonymous",
+        "System.View",
+        "System.Read",
+        "Global.Settings",
+        "Host.Config.AdvancedConfig",
+        "Host.Config.Firmware",
+        "Host.Config.Memory",
+        "Host.Config.Network",
+        "Host.Config.PciPassthru",
+        "Host.Config.Settings",
+        "Host.Config.Storage",
+        "Host.Config.SystemManagement"
+    )
+}
+
+# 3. Create the custom read-only ESXCLI audit role
+New-VIRole -Name "VCF9-Readiness-Auditor" -Privilege $ValidPrivileges
+
+# 4. (Optional) Create a local vSphere SSO service account (or use an existing AD/LDAP service account)
+New-SsoPersonUser -Domain "vsphere.local" -Name "svc-vcf9-audit" -Password "ReplaceWithStrongPassword!" -Description "Read-only service account for VCF 9.1.1 readiness audits"
+
+# 5. Assign the role at the vCenter Root Folder and propagate to all Datacenters, Clusters, and ESXi Hosts
+$RootFolder = Get-Folder -NoRecursion
+New-VIPermission -Entity $RootFolder -Principal "vsphere.local\svc-vcf9-audit" -Role "VCF9-Readiness-Auditor" -Propagate $true

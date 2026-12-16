@@ -92,7 +92,7 @@ $VCSA = "vcenter01.domain.local"
     -Server $VCSA `
     -Credential $Cred
 
----
+```
 
 ## Setting Up a Least-Privilege Read-Only Service Account on VCSA
 
@@ -133,3 +133,5 @@ New-SsoPersonUser -Domain "vsphere.local" -Name "svc-vcf9-audit" -Password "Repl
 # 5. Assign the role at the vCenter Root Folder and propagate to all Datacenters, Clusters, and ESXi Hosts
 $RootFolder = Get-Folder -NoRecursion
 New-VIPermission -Entity $RootFolder -Principal "vsphere.local\svc-vcf9-audit" -Role "VCF9-Readiness-Auditor" -Propagate $true
+
+```

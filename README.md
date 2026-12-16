@@ -92,7 +92,7 @@ $VCSA = "vcenter01.domain.local"
     -Server $VCSA `
     -Credential $Cred
 
-
+---
 
 ## Setting Up a Least-Privilege Read-Only Service Account on VCSA
 

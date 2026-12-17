@@ -175,7 +175,9 @@ If ($Output.Name -NotMatch $UserAccount){
 }
 
 # 5. Assign the role at the vCenter Root Folder and propagate to all Datacenters, Clusters, and ESXi Hosts
-# Connect to vCenter (Global/Inventory permissions use Connect-VIServer, not Connect-SsoAdminServer)
+# Connect to VCSA with an SSO Administrator account
+$Cred = Get-Credential -Username "administrator@vsphere.local" -Message "Enter vCenter credentials:"
+$VCSA = "hamvc01.hamker.local"
 Connect-VIServer -Server $VCSA -Credential $Cred
 
 # Define your target variables

@@ -118,7 +118,15 @@ Connect to your VCSA as an administrator (`administrator@vsphere.local`) and run
 
 ```powershell
 # 1. Connect to VCSA with an SSO Administrator account
-$Cred = Get-Credential -Username "administrator@vsphere.local" -Message "Enter vCenter credentials:"
+$AdminUser = "administrator@vsphere.local"      # Ensure to use administrator@vsphere.local to create role/user/set user to role
+$UserAccount = "svc_vcf9_audit"
+$FirstName   = "svc"
+$LastName    = "vcf9_audit"
+$Password    = 'ReplaceWithStrongPassword!'     # Ensure it meets SSO complexity rules
+$Description = "Read-only service account for VCF 9.1.1 readiness audits"
+$RoleName = "VCF9-Readiness-Auditor"
+
+$Cred = Get-Credential -Username $AdminUser -Message "Enter vCenter credentials:"
 $VCSA = "hamvc01.hamker.local"
 Connect-VIServer -Server $VCSA -Credential $Cred -ErrorAction Stop
 
@@ -150,11 +158,6 @@ Disconnect-VIServer $VCSA -confirm:$false
 Connect-SsoAdminServer -Server $VCSA -Credential $Cred
 
 # Create New Account
-$UserAccount = "svc_vcf9_audit"
-$FirstName   = "svc"
-$LastName    = "vcf9_audit"
-$Password    = "ReplaceWithStrongPassword!"   # Ensure it meets SSO complexity rules
-$Description = "Read-only service account for VCF 9.1.1 readiness audits"
 
 $Output = New-SsoPersonUser `
 -UserName $UserAccount `
@@ -175,15 +178,11 @@ If ($Output.Name -NotMatch $UserAccount){
 }
 
 # 5. Assign the role at the vCenter Root Folder and propagate to all Datacenters, Clusters, and ESXi Hosts
-# Connect to VCSA with an SSO Administrator account
-$Cred = Get-Credential -Username "administrator@vsphere.local" -Message "Enter vCenter credentials:"
-$VCSA = "hamvc01.hamker.local"
+# Connect to vCenter (Global/Inventory permissions use Connect-VIServer, not Connect-SsoAdminServer)
 Connect-VIServer -Server $VCSA -Credential $Cred
 
 # Define your target variables
 $ADDomain = "vsphere.local"
-$Username = "svc_vcf9_audit"
-$RoleName = "VCF9-Readiness-Auditor"
 $ObjectType = "User"
 
 # Get the Role and Root Folder

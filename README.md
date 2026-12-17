@@ -117,7 +117,8 @@ Because `Get-EsxCli -V2` executes read-only ESXCLI namespaces (`network`, `stora
 Connect to your VCSA as an administrator (`administrator@vsphere.local`) and run the following commands to create a dedicated `VCF9-Readiness-Auditor` role, create a local SSO service account (`svc-vcf9-audit@vsphere.local`), and assign it at the root vCenter level with propagation enabled:
 
 ```powershell
-# 1. Connect to VCSA with an SSO Administrator account
+# Specify all Variables
+$VCSA = "hamvc01.hamker.local"
 $AdminUser = "administrator@vsphere.local"      # Ensure to use administrator@vsphere.local to create role/user/set user to role
 $UserAccount = "svc_vcf9_audit"
 $FirstName   = "svc"
@@ -126,8 +127,8 @@ $Password    = 'ReplaceWithStrongPassword!'     # Ensure it meets SSO complexity
 $Description = "Read-only service account for VCF 9.1.1 readiness audits"
 $RoleName = "VCF9-Readiness-Auditor"
 
+# 1. Connect to VCSA with an SSO Administrator account
 $Cred = Get-Credential -Username $AdminUser -Message "Enter vCenter credentials:"
-$VCSA = "hamvc01.hamker.local"
 Connect-VIServer -Server $VCSA -Credential $Cred -ErrorAction Stop
 
 # 2. Define the minimum required read/ESXCLI query privileges

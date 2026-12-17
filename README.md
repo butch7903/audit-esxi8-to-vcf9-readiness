@@ -91,6 +91,7 @@ $VCSA = "vcenter01.domain.local"
 ./audit-esxi8-to-vcf9-readiness.ps1 `
     -Server $VCSA `
     -Credential $Cred
+```
 
 ### Example 2 — Entire VCSA Inventory using service account svc_vcf9_audit@vsphere.local (All Clusters & Hosts in Alphanumeric Order)
 Outputs: `.\ESX9_Readiness_Reports\yyyy-MM-dd_HH-mm-vcenter01.domain.local.csv`

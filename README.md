@@ -159,7 +159,6 @@ Disconnect-VIServer $VCSA -confirm:$false
 Connect-SsoAdminServer -Server $VCSA -Credential $Cred
 
 # Create New Account
-
 $Output = New-SsoPersonUser `
 -UserName $UserAccount `
 -Password $Password `
@@ -167,7 +166,6 @@ $Output = New-SsoPersonUser `
 -LastName $LastName `
 -Description $Description `
 -Verbose
-
 Write-Output $Output
 
 # Verify creation

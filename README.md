@@ -92,6 +92,19 @@ $VCSA = "vcenter01.domain.local"
     -Server $VCSA `
     -Credential $Cred
 
+### Example 2 — Entire VCSA Inventory using service account svc_vcf9_audit@vsphere.local (All Clusters & Hosts in Alphanumeric Order)
+Outputs: `.\ESX9_Readiness_Reports\yyyy-MM-dd_HH-mm-vcenter01.domain.local.csv`
+
+```powershell
+$Cred = Get-Credential -Username "svc_vcf9_audit@vsphere.local" -Message "Enter vCenter credentials:"
+$VCSA = "vcenter01.domain.local"
+
+# Explicit switch for all hosts across every cluster + standalone hosts in VCSA
+./audit-esxi8-to-vcf9-readiness.ps1 `
+    -Server $VCSA `
+    -AllVCSAHosts `
+    -Credential $Cred
+
 ```
 
 ## Setting Up a Least-Privilege Read-Only Service Account on VCSA
@@ -105,12 +118,13 @@ Connect to your VCSA as an administrator (`administrator@vsphere.local`) and run
 ```powershell
 # 1. Connect to VCSA with an SSO Administrator account
 $Cred = Get-Credential -Username "administrator@vsphere.local" -Message "Enter vCenter credentials:"
-$VCSA = "vcenter01.domain.local"
+$VCSA = "hamvc01.hamker.local"
 Connect-VIServer -Server $VCSA -Credential $Cred -ErrorAction Stop
 
 # 2. Define the minimum required read/ESXCLI query privileges
 # Base Read-Only system privileges + Host Configuration query privileges required for Get-EsxCli -V2
-$ValidPrivileges = Get-VIPrivilege \vert{} Where-Object {$_.Id -in @(
+$ValidPrivileges = Get-VIPrivilege | Where-Object {
+    $_.Id -in @(
         "System.Anonymous",
         "System.View",
         "System.Read",
@@ -128,12 +142,70 @@ $ValidPrivileges = Get-VIPrivilege \vert{} Where-Object {$_.Id -in @(
 
 # 3. Create the custom read-only ESXCLI audit role
 New-VIRole -Name "VCF9-Readiness-Auditor" -Privilege $ValidPrivileges
+Disconnect-VIServer $VCSA -confirm:$false
 
-# 4. (Optional) Create a local vSphere SSO service account (or use an existing AD/LDAP service account)
-New-SsoPersonUser -Domain "vsphere.local" -Name "svc-vcf9-audit" -Password "ReplaceWithStrongPassword!" -Description "Read-only service account for VCF 9.1.1 readiness audits"
+# 4. Create a local vSphere SSO service account (or use an existing AD/LDAP service account)
+# Connect to SSO Admin Server (required for *-Sso* cmdlets)
+Connect-SsoAdminServer -Server $VCSA -Credential $Cred
+
+# Create New Account
+$UserAccount = "svc_vcf9_audit"
+$FirstName   = "svc"
+$LastName    = "vcf9_audit"
+$Password    = "ReplaceWithStrongPassword!"   # Ensure it meets SSO complexity rules
+$Description = "Read-only service account for VCF 9.1.1 readiness audits"
+
+$Output = New-SsoPersonUser `
+-UserName $UserAccount `
+-Password $Password `
+-FirstName $FirstName `
+-LastName $LastName `
+-Description $Description `
+-Verbose
+
+Write-Output $Output
+
+# Verify creation
+If ($Output.Name -NotMatch $UserAccount){
+	Write-Error "Useraccount was not successfully created" -ErrorAction Stop
+}Else{
+	Write-Host "User Account Successfully Created" -ForegroundColor Green
+	Disconnect-SsoAdminServer -Server $VCSA
+}
 
 # 5. Assign the role at the vCenter Root Folder and propagate to all Datacenters, Clusters, and ESXi Hosts
+# Connect to vCenter (Global/Inventory permissions use Connect-VIServer, not Connect-SsoAdminServer)
+Connect-VIServer -Server $VCSA -Credential $Cred
+
+# Define your target variables
+$ADDomain = "vsphere.local"
+$Username = "svc_vcf9_audit"
+$RoleName = "VCF9-Readiness-Auditor"
+$ObjectType = "User"
+
+# Get the Role and Root Folder
+$Role = Get-VIRole -Name $RoleName
 $RootFolder = Get-Folder -NoRecursion
-New-VIPermission -Entity $RootFolder -Principal "vsphere.local\svc-vcf9-audit" -Role "VCF9-Readiness-Auditor" -Propagate $true
+
+# Build and apply the permission natively via AuthorizationManager
+$AuthMgr = Get-View AuthorizationManager
+$Perm = New-Object VMware.Vim.Permission
+$Perm.Entity = $RootFolder.ExtensionData.MoRef
+$Perm.Principal = "$ADDomain\$Username"
+$Perm.Group = ($ObjectType -eq "Group")
+$Perm.Propagate = $true
+$Perm.RoleId = $Role.Id
+$AuthMgr.SetEntityPermissions($RootFolder.ExtensionData.MoRef, @($Perm))
+
+# Confirm Data Center Permissions
+$VIPermissionOutput = Get-VIPermission -Entity (Get-Folder -NoRecursion) |
+Where-Object { $_.Principal -like "*$Username*" } 
+Write-Output $VIPermissionOutput | Format-List
+If($VIPermissionOutput.Principal -like "*$Username*" -And $VIPermissionOutput.Role -eq $RoleName) {
+	Write-Host "Data Center Permissions Created Successfully" -ForegroundColor Green
+	Disconnect-VIServer $VCSA -confirm:$false
+}Else{
+	Write-Host "Data Center Permissions Creation Failure" -ErrorAction Stop
+}
 
 ```
